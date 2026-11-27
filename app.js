@@ -159,7 +159,8 @@
     }).join('');
     if (scrollTab) {
       const s = el.tabs.querySelector('.sel');
-      if (s) el.tabs.scrollTo({ left: s.offsetLeft - (el.tabs.clientWidth - s.offsetWidth) / 2, behavior: scrollTab === 'smooth' ? 'smooth' : 'auto' });
+      // 画面の高さが足りず月一覧がスクロールする場合も、選んだ月が見えるようにする
+      if (s) s.scrollIntoView({ block: 'nearest', behavior: scrollTab === 'smooth' ? 'smooth' : 'auto' });
     }
 
     const ts = tasksOf(ui.fy, ui.month);
@@ -284,18 +285,6 @@
     const dx = p.clientX - sx, dy = p.clientY - sy;
     if (Date.now() - st < 600 && Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.5) stepMonth(dx < 0 ? 1 : -1);
   }, { passive: true });
-
-  // 画面の回転・サイズ変更時に、選択中の月タブを見える位置に戻す
-  let resizeTimer;
-  window.addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      const s = el.tabs.querySelector('.sel');
-      if (s && el.tabs.scrollWidth > el.tabs.clientWidth) {
-        el.tabs.scrollTo({ left: s.offsetLeft - (el.tabs.clientWidth - s.offsetWidth) / 2 });
-      }
-    }, 150);
-  });
 
   // キーボード（タブレット用）: ← → で月を移動、N で追加
   document.addEventListener('keydown', (e) => {
