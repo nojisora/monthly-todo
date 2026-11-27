@@ -385,6 +385,60 @@
     toast('削除しました', snap);
   });
 
+  // ---------- 表（CSV）の書き出し ----------
+  function csvCell(v) {
+    let s = v == null ? '' : String(v);
+    if (/^[=+@]/.test(s)) s = `'${s}`; // 表計算ソフトで数式として扱われないように
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+  function buildCsv() {
+    const ymdSlash = (iso) => { const d = new Date(iso); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; };
+    const rows = [['年度', '年月', '内容', '優先度', '状態', '実施日', '来年度も実施', '延期元', 'メモ']];
+    const sorted = state.tasks.slice().sort((a, b) =>
+      a.fy - b.fy || FY_MONTHS.indexOf(a.month) - FY_MONTHS.indexOf(b.month)
+      || Number(a.done) - Number(b.done) || a.priority - b.priority || a.createdAt - b.createdAt);
+    for (const t of sorted) {
+      rows.push([
+        `${t.fy}年度`,
+        `${calYear(t.fy, t.month)}年${t.month}月`,
+        t.title,
+        (PRI[t.priority] || PRI[2]).label,
+        t.done ? '実施済み' : '未実施',
+        t.done && t.doneAt ? ymdSlash(t.doneAt) : '',
+        t.carry ? '○' : '',
+        t.postponedFrom ? `${calYear(t.postponedFrom.fy, t.postponedFrom.month)}年${t.postponedFrom.month}月` : '',
+        t.memo,
+      ]);
+    }
+    // 先頭にBOMを付けて Excel でも文字化けしないようにする
+    return '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  }
+  function downloadBlob(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  async function exportCsv() {
+    if (!state.tasks.length) { toast('書き出す項目がありません'); return; }
+    const name = `yarukoto-${ymd(new Date())}.csv`;
+    const blob = new Blob([buildCsv()], { type: 'text/csv' });
+    const file = new File([blob], name, { type: 'text/csv' });
+    // スマホ・タブレットでは共有画面を開き、Googleドライブやメールに直接送れるようにする
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: '毎月のやることリスト' });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return; // 共有をキャンセルした
+      }
+    }
+    downloadBlob(blob, name);
+    toast(`${name} を保存しました`);
+  }
+
   // ---------- メニュー ----------
   function closeMenu() { el.menu.hidden = true; }
   el.btnMenu.addEventListener('click', (e) => { e.stopPropagation(); el.menu.hidden = !el.menu.hidden; });
@@ -411,14 +465,11 @@
       targets.forEach((t) => { n = postpone(t); });
       save(); render();
       toast(`${targets.length}件を${monthLabel(n, baseFy)}に延期しました`, snap);
+    } else if (cmd === 'csv') {
+      exportCsv();
     } else if (cmd === 'export') {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `yarukoto-backup-${ymd(new Date())}.json`;
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      downloadBlob(blob, `yarukoto-backup-${ymd(new Date())}.json`);
       toast('バックアップを保存しました');
     } else if (cmd === 'import') {
       el.importFile.click();
