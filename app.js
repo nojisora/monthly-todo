@@ -16,7 +16,7 @@
     tabs: $('#tabs'), main: $('#main'),
     monthTitle: $('#month-title'), progressText: $('#progress-text'), barFill: $('#bar-fill'),
     listTodo: $('#list-todo'), listDone: $('#list-done'), empty: $('#empty'), allDone: $('#all-done'),
-    doneSection: $('#done-section'), doneToggle: $('#done-toggle'), doneCount: $('#done-count'),
+    doneSection: $('#done-section'), todoCount: $('#todo-count'), doneToggle: $('#done-toggle'), doneCount: $('#done-count'),
     fab: $('#fab'), scrim: $('#scrim'), sheet: $('#sheet'), sheetTitle: $('#sheet-title'),
     fTitle: $('#f-title'), fMemo: $('#f-memo'), fMonth: $('#f-month'),
     fCarry: $('#f-carry'), fAll: $('#f-all'), rowAll: $('#row-all'), carryHint: $('#carry-hint'),
@@ -154,7 +154,8 @@
       const badge = !ts.length ? '' : left === 0
         ? '<span class="badge ok" aria-label="すべて実施済み">✓</span>'
         : `<span class="badge" aria-label="残り${left}件">${left}</span>`;
-      return `<button type="button" class="tab${sel ? ' sel' : ''}${cur ? ' cur' : ''}" role="tab" aria-selected="${sel}" data-month="${m}">${m}月${badge}</button>`;
+      const bar = ts.length ? `<span class="tab-bar"><i style="width:${((ts.length - left) / ts.length) * 100}%"></i></span>` : '';
+      return `<button type="button" class="tab${sel ? ' sel' : ''}${cur ? ' cur' : ''}" role="tab" aria-selected="${sel}" data-month="${m}"><span class="tab-m">${m}月</span>${badge}${bar}</button>`;
     }).join('');
     if (scrollTab) {
       const s = el.tabs.querySelector('.sel');
@@ -173,7 +174,8 @@
     el.empty.hidden = ts.length > 0;
     el.allDone.hidden = !(ts.length > 0 && todo.length === 0);
 
-    el.doneSection.hidden = done.length === 0;
+    el.todoCount.textContent = `(${todo.length})`;
+    el.doneSection.classList.toggle('is-empty', done.length === 0);
     el.doneCount.textContent = `(${done.length})`;
     el.listDone.innerHTML = done.map(itemHtml).join('');
     el.listDone.hidden = !uiPref.doneOpen;
@@ -282,6 +284,16 @@
     const dx = p.clientX - sx, dy = p.clientY - sy;
     if (Date.now() - st < 600 && Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.5) stepMonth(dx < 0 ? 1 : -1);
   }, { passive: true });
+
+  // キーボード（タブレット用）: ← → で月を移動、N で追加
+  document.addEventListener('keydown', (e) => {
+    if (sheetOpen() || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.key === 'ArrowRight') { stepMonth(1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft') { stepMonth(-1); e.preventDefault(); }
+    else if (e.key === 'n' || e.key === 'N') { openSheet(null); e.preventDefault(); }
+  });
 
   // ---------- 入力シート ----------
   const sheetOpen = () => el.sheet.classList.contains('open');

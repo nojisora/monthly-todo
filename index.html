@@ -47,22 +47,27 @@
     <div class="bar"><div id="bar-fill"></div></div>
   </section>
 
-  <ul id="list-todo" class="list"></ul>
+  <div class="board">
+    <section class="col-todo">
+      <h3 class="col-head">未実施 <span id="todo-count"></span></h3>
+      <ul id="list-todo" class="list"></ul>
+      <p id="empty" class="empty" hidden>この月のやることはまだありません。<br>＋ 追加 から登録できます。</p>
+      <p id="all-done" class="empty all-done" hidden>この月のやることはすべて実施済みです。</p>
+    </section>
 
-  <p id="empty" class="empty" hidden>この月のやることはまだありません。<br>右下の ＋ から追加できます。</p>
-  <p id="all-done" class="empty all-done" hidden>この月のやることはすべて実施済みです。</p>
-
-  <section id="done-section" hidden>
-    <button id="done-toggle" class="done-toggle" type="button" aria-expanded="true">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M6 9l6 6 6-6"/></svg>
-      実施済み <span id="done-count"></span>
-    </button>
-    <ul id="list-done" class="list"></ul>
-  </section>
+    <section id="done-section" class="col-done">
+      <button id="done-toggle" class="done-toggle" type="button" aria-expanded="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M6 9l6 6 6-6"/></svg>
+        実施済み <span id="done-count"></span>
+      </button>
+      <ul id="list-done" class="list"></ul>
+    </section>
+  </div>
 </main>
 
 <button id="fab" class="fab" type="button" aria-label="やることを追加">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M12 5v14M5 12h14"/></svg>
+  <span class="fab-label">追加</span>
 </button>
 
 <div id="menu" class="menu" role="menu" hidden>

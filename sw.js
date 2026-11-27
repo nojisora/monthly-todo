@@ -1,5 +1,5 @@
 // オフラインでも動くようにアプリ本体をキャッシュする
-const CACHE = 'monthly-todo-v2';
+const CACHE = 'monthly-todo-v3';
 const ASSETS = [
   './',
   './index.html',
