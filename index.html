@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#182026" media="(prefers-color-scheme: dark)">
+<title>毎月のやることリスト</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="appbar">
+  <div class="appbar-row">
+    <h1>毎月のやること</h1>
+    <button id="btn-today" class="chip-btn" type="button" hidden>今月へ</button>
+    <button id="btn-menu" class="icon-btn" type="button" aria-label="メニュー" aria-haspopup="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+    </button>
+  </div>
+  <div class="fy-row">
+    <button id="fy-prev" class="icon-btn" type="button" aria-label="前年度">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="fy-label">
+      <strong id="fy-text"></strong>
+      <span id="fy-range"></span>
+    </div>
+    <button id="fy-next" class="icon-btn" type="button" aria-label="翌年度">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M9 5l7 7-7 7"/></svg>
+    </button>
+  </div>
+  <nav id="tabs" class="tabs" role="tablist" aria-label="月"></nav>
+</header>
+
+<main id="main">
+  <section class="summary">
+    <div class="summary-head">
+      <h2 id="month-title"></h2>
+      <span id="progress-text" class="progress-text"></span>
+    </div>
+    <div class="bar"><div id="bar-fill"></div></div>
+  </section>
+
+  <ul id="list-todo" class="list"></ul>
+
+  <p id="empty" class="empty" hidden>この月のやることはまだありません。<br>右下の ＋ から追加できます。</p>
+  <p id="all-done" class="empty all-done" hidden>この月のやることはすべて実施済みです。</p>
+
+  <section id="done-section" hidden>
+    <button id="done-toggle" class="done-toggle" type="button" aria-expanded="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M6 9l6 6 6-6"/></svg>
+      実施済み <span id="done-count"></span>
+    </button>
+    <ul id="list-done" class="list"></ul>
+  </section>
+</main>
+
+<button id="fab" class="fab" type="button" aria-label="やることを追加">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M12 5v14M5 12h14"/></svg>
+</button>
+
+<div id="menu" class="menu" role="menu" hidden>
+  <button type="button" role="menuitem" data-cmd="defer-all">この月の未実施をすべて来月に延期</button>
+  <button type="button" role="menuitem" data-cmd="carry-all">この月の全項目を来年度にも追加</button>
+  <button type="button" role="menuitem" data-cmd="export">バックアップを保存</button>
+  <button type="button" role="menuitem" data-cmd="import">バックアップから復元</button>
+</div>
+
+<div id="scrim" class="scrim"></div>
+
+<form id="sheet" class="sheet" aria-hidden="true" novalidate>
+  <div class="sheet-handle"></div>
+  <div class="sheet-body">
+  <h3 id="sheet-title">やることを追加</h3>
+
+  <label class="field">
+    <span>内容</span>
+    <input id="f-title" type="text" maxlength="100" placeholder="例：家賃の振込" autocomplete="off" enterkeyhint="done">
+  </label>
+
+  <div class="field">
+    <span>優先度</span>
+    <div class="seg" role="radiogroup" aria-label="優先度">
+      <label class="seg-high"><input type="radio" name="priority" value="1"><span>高</span></label>
+      <label class="seg-mid"><input type="radio" name="priority" value="2" checked><span>中</span></label>
+      <label class="seg-low"><input type="radio" name="priority" value="3"><span>低</span></label>
+    </div>
+  </div>
+
+  <label class="field">
+    <span>実施する月</span>
+    <select id="f-month"></select>
+  </label>
+
+  <label class="field">
+    <span>メモ（任意）</span>
+    <textarea id="f-memo" rows="2" maxlength="500"></textarea>
+  </label>
+
+  <label class="switch-row">
+    <span><b>来年度も実施する</b><small id="carry-hint">来年度の同じ月にも追加します</small></span>
+    <input id="f-carry" type="checkbox" role="switch">
+  </label>
+
+  <label class="switch-row" id="row-all">
+    <span><b>この年度の毎月に追加</b><small>4月〜3月の12か月すべてに追加します</small></span>
+    <input id="f-all" type="checkbox" role="switch">
+  </label>
+  </div>
+
+  <div class="sheet-actions">
+    <button type="button" id="btn-delete" class="btn danger">削除</button>
+    <span class="spacer"></span>
+    <button type="button" id="btn-cancel" class="btn">キャンセル</button>
+    <button type="submit" class="btn primary">保存</button>
+  </div>
+</form>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<input id="import-file" type="file" accept="application/json,.json" hidden>
+
+<script src="app.js"></script>
+</body>
+</html>
