@@ -472,11 +472,44 @@
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
       downloadBlob(blob, `yarukoto-backup-${ymd(new Date())}.json`);
       toast('バックアップを保存しました');
-    } else if (cmd === 'import') {
+    } else if (cmd === 'import' || cmd === 'merge') {
+      importMode = cmd;
       el.importFile.click();
     }
   });
 
+  // 今のデータを残したまま、ファイルの項目を追加する。
+  // 同じ年度・同じ月・同じ内容の項目はすでにあるものとして追加しない。
+  function mergeTasks(incoming) {
+    const key = (t) => `${t.fy}-${t.month}-${t.title}`;
+    const exists = new Set(state.tasks.map(key));
+    let added = 0, skipped = 0;
+    for (const raw of incoming) {
+      const t = normalize(Object.assign({}, raw, { id: uid(), carryId: null, sourceId: null }));
+      if (!t) continue;
+      if (exists.has(key(t))) { skipped++; continue; }
+      const wantCarry = t.carry;
+      t.carry = false;
+      state.tasks.push(t);
+      exists.add(key(t));
+      added++;
+      if (wantCarry) {
+        const nextKey = `${t.fy + 1}-${t.month}-${t.title}`;
+        const already = state.tasks.find((x) => key(x) === nextKey && !x.sourceId);
+        if (already) {
+          // 来年度に同じ項目がすでにあれば、新しく作らずにつなげる
+          t.carry = true; t.carryId = already.id;
+          already.sourceId = t.id; already.fromPrev = true;
+        } else {
+          setCarry(t, true);
+          exists.add(nextKey);
+        }
+      }
+    }
+    return { added, skipped };
+  }
+
+  let importMode = 'import';
   el.importFile.addEventListener('change', async () => {
     const f = el.importFile.files[0];
     if (!f) return;
@@ -484,13 +517,20 @@
       const d = JSON.parse(await f.text());
       if (!d || !Array.isArray(d.tasks)) throw new Error('format');
       const tasks = d.tasks.map(normalize).filter(Boolean);
-      if (!confirm(`バックアップ（${tasks.length}件）で現在のデータを置き換えます。よろしいですか？`)) return;
       const snap = snapshot();
-      state = { version: 1, tasks };
-      save(); render(true);
-      toast('バックアップから復元しました', snap);
+      if (importMode === 'merge') {
+        if (!confirm(`${tasks.length}件の項目を今のデータに追加します。\n（同じ月に同じ内容がすでにある項目は追加しません）\nよろしいですか？`)) return;
+        const { added, skipped } = mergeTasks(d.tasks);
+        save(); render(true);
+        toast(`${added}件を追加しました${skipped ? `（${skipped}件は登録済み）` : ''}`, snap);
+      } else {
+        if (!confirm(`バックアップ（${tasks.length}件）で現在のデータを置き換えます。よろしいですか？`)) return;
+        state = { version: 1, tasks };
+        save(); render(true);
+        toast('バックアップから復元しました', snap);
+      }
     } catch (err) {
-      alert('バックアップファイルを読み込めませんでした。');
+      alert('ファイルを読み込めませんでした。');
     } finally {
       el.importFile.value = '';
     }
