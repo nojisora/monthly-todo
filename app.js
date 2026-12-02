@@ -1,6 +1,7 @@
 'use strict';
 (() => {
   const STORE_KEY = 'monthly-todo/v1';
+  const DATA_VERSION = 2; // 2: 「来年も」を既定でオンにした版
   const UI_KEY = 'monthly-todo/ui';
   const FY_MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3]; // 年度は4月始まり
   const PRI = {
@@ -43,10 +44,10 @@
       const raw = localStorage.getItem(STORE_KEY);
       if (raw) {
         const d = JSON.parse(raw);
-        if (d && Array.isArray(d.tasks)) return { version: 1, tasks: d.tasks.map(normalize).filter(Boolean) };
+        if (d && Array.isArray(d.tasks)) return { version: Number(d.version) || 1, tasks: d.tasks.map(normalize).filter(Boolean) };
       }
     } catch (e) { /* 壊れたデータは無視 */ }
-    return { version: 1, tasks: [] };
+    return { version: DATA_VERSION, tasks: [] };
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
@@ -87,28 +88,73 @@
   const tasksOf = (fy, m) => state.tasks.filter((t) => t.fy === fy && t.month === m);
   const snapshot = () => JSON.stringify(state);
 
-  // 「来年度も実施」: 来年度の同じ月に未実施のコピーを作る／外す
+  // 来年度の同じ月にある、同じ内容でまだどこともつながっていない項目
+  const findNextMatch = (t) => state.tasks.find((x) => x !== t && !x.sourceId
+    && x.fy === t.fy + 1 && x.month === t.month && x.title === t.title);
+
+  // 「来年も」: オンで来年度の同じ月に項目を入れ、オフで外す。
+  // 来年度に入れた項目も「来年も」オンのまま作り、毎年くり返す。
   function setCarry(t, on) {
     if (on) {
       t.carry = true;
       if (!byId(t.carryId)) {
-        const c = newTask({
-          fy: t.fy + 1, month: t.month, title: t.title, memo: t.memo,
-          priority: t.priority, sourceId: t.id, fromPrev: true,
-        });
-        state.tasks.push(c);
-        t.carryId = c.id;
+        const match = findNextMatch(t);
+        if (match) { // すでに同じ項目があれば新しく作らずにつなげる
+          match.sourceId = t.id; match.fromPrev = true; t.carryId = match.id;
+        } else {
+          const c = newTask({
+            fy: t.fy + 1, month: t.month, title: t.title, memo: t.memo,
+            priority: t.priority, sourceId: t.id, fromPrev: true, carry: true,
+          });
+          state.tasks.push(c);
+          t.carryId = c.id;
+        }
       }
-    } else {
-      t.carry = false;
-      const c = byId(t.carryId);
-      if (c && !c.done && !c.carry) {
-        state.tasks = state.tasks.filter((x) => x.id !== c.id); // 手を付けていないコピーは取り消す
-      } else if (c) {
-        c.sourceId = null;
-      }
-      t.carryId = null;
+      return 'added';
     }
+    t.carry = false;
+    const c = byId(t.carryId);
+    t.carryId = null;
+    return removeChain(c);
+  }
+  // 来年度以降に入れた未実施の項目をたどって取り除く。実施済みの項目は残す
+  function removeChain(c) {
+    while (c) {
+      if (c.done) { c.sourceId = null; return 'kept'; }
+      const next = byId(c.carryId);
+      state.tasks = state.tasks.filter((x) => x.id !== c.id);
+      c = next;
+    }
+    return 'removed';
+  }
+  // 「来年も」オンなのに来年度の項目がまだないものを補う。
+  // 先の年度まで一度に作りすぎないよう、今年度までの項目だけを対象にする。
+  function ensureCopies() {
+    let changed = false;
+    for (let guard = 0; guard < 20; guard++) {
+      const missing = state.tasks.filter((t) => t.carry && t.fy <= TODAY.fy && !byId(t.carryId));
+      if (!missing.length) break;
+      missing.forEach((t) => { t.carryId = null; setCarry(t, true); });
+      changed = true;
+    }
+    return changed;
+  }
+  // 来年度に同じ項目がすでにあるものを「来年も」でつなげる
+  function linkMatches() {
+    for (const t of state.tasks) {
+      if (t.carry || byId(t.carryId)) continue;
+      const match = findNextMatch(t);
+      if (match) { t.carry = true; t.carryId = match.id; match.sourceId = t.id; match.fromPrev = true; }
+    }
+  }
+  // 古い版のデータを新しい版に合わせる（1回だけ）
+  function migrate() {
+    if (state.version >= DATA_VERSION) return false;
+    linkMatches();
+    // 前年度から引き継いだ項目は毎年くり返すものなので「来年も」をオンにする
+    for (const t of state.tasks) if (t.fromPrev && !t.carry) t.carry = true;
+    state.version = DATA_VERSION;
+    return true;
   }
   // 編集内容を来年度のコピーにも反映（コピーが未実施の場合のみ）
   function syncCopy(t) {
@@ -186,7 +232,9 @@
   function itemHtml(t) {
     const p = PRI[t.priority] || PRI[2];
     const tags = [`<span class="pri">優先度 ${p.label}</span>`];
-    if (t.carry) tags.push('<span class="tag carry">↻ 来年度も</span>');
+    const next = `${t.fy + 1}年度`;
+    const carryBtn = `<button type="button" class="carry-chip${t.carry ? ' on' : ''}" data-act="carry" aria-pressed="${t.carry}"
+        aria-label="${t.carry ? `来年も実施する（タップで${next}から外す）` : `来年は実施しない（タップで${next}に入れる）`}">↻ 来年も実施</button>`;
     if (t.fromPrev) tags.push('<span class="tag">前年度から</span>');
     if (t.postponedFrom) tags.push(`<span class="tag defer-tag">${t.postponedFrom.month}月から延期</span>`);
     if (t.done && t.doneAt) tags.push(`<span class="tag">${md(t.doneAt)} 実施</span>`);
@@ -197,11 +245,11 @@
       <button type="button" class="check" data-act="toggle" aria-pressed="${t.done}" aria-label="${t.done ? '未実施に戻す' : '実施済みにする'}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4 4L18.5 7.5"/></svg>
       </button>
-      <button type="button" class="body" data-act="edit">
-        <span class="title">${esc(t.title)}</span>
+      <div class="body" data-act="edit" role="button" tabindex="0">
+        <span class="title-row"><span class="title">${esc(t.title)}</span>${carryBtn}</span>
         ${t.memo ? `<span class="memo">${esc(t.memo)}</span>` : ''}
         <span class="meta">${tags.join('')}</span>
-      </button>
+      </div>
       ${deferBtn}
     </li>`;
   }
@@ -229,6 +277,17 @@
     const li = btn.closest('.task');
     const t = byId(li && li.dataset.id);
     if (!t) return;
+    if (btn.dataset.act === 'carry') {
+      const snap = snapshot();
+      const on = !t.carry;
+      const res = setCarry(t, on);
+      save(); render();
+      const next = `${t.fy + 1}年度の${t.month}月`;
+      toast(on ? `${next}にも入れました`
+        : res === 'kept' ? `来年も実施をオフにしました（${next}分は実施済みのため残しています）`
+          : `${next}から外しました`, snap);
+      return;
+    }
     if (btn.dataset.act === 'toggle') {
       const snap = snapshot();
       li.classList.toggle('checking', !t.done);
@@ -312,7 +371,7 @@
     el.fMonth.innerHTML = FY_MONTHS.map((m) => `<option value="${m}">${calYear(fy, m)}年${m}月</option>`).join('');
     el.fMonth.value = String(task ? task.month : ui.month);
     el.fMonth.disabled = false;
-    el.fCarry.checked = task ? task.carry : false;
+    el.fCarry.checked = task ? task.carry : true; // 新しい項目は「来年も実施」オンが既定
     el.carryHint.textContent = `${fy + 1}年度の同じ月にも追加します`;
     el.fAll.checked = false;
     el.rowAll.hidden = !!task;
@@ -494,18 +553,12 @@
       exists.add(key(t));
       added++;
       if (wantCarry) {
-        const nextKey = `${t.fy + 1}-${t.month}-${t.title}`;
-        const already = state.tasks.find((x) => key(x) === nextKey && !x.sourceId);
-        if (already) {
-          // 来年度に同じ項目がすでにあれば、新しく作らずにつなげる
-          t.carry = true; t.carryId = already.id;
-          already.sourceId = t.id; already.fromPrev = true;
-        } else {
-          setCarry(t, true);
-          exists.add(nextKey);
-        }
+        setCarry(t, true); // 来年度に同じ項目があればつなげ、なければ作る
+        exists.add(`${t.fy + 1}-${t.month}-${t.title}`);
       }
     }
+    linkMatches();
+    ensureCopies();
     return { added, skipped };
   }
 
@@ -525,7 +578,9 @@
         toast(`${added}件を追加しました${skipped ? `（${skipped}件は登録済み）` : ''}`, snap);
       } else {
         if (!confirm(`バックアップ（${tasks.length}件）で現在のデータを置き換えます。よろしいですか？`)) return;
-        state = { version: 1, tasks };
+        state = { version: Number(d.version) || 1, tasks };
+        migrate();
+        ensureCopies();
         save(); render(true);
         toast('バックアップから復元しました', snap);
       }
@@ -540,9 +595,16 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     const t = todayInfo();
-    if (t.fy !== TODAY.fy || t.month !== TODAY.month) { TODAY = t; render(); }
+    if (t.fy !== TODAY.fy || t.month !== TODAY.month) {
+      TODAY = t;
+      if (ensureCopies()) save(); // 年度が変わったら、新しい年度の項目の「来年」分を用意する
+      render();
+    }
   });
 
+  const migrated = migrate();
+  const filled = ensureCopies();
+  if (migrated || filled) save();
   render(true);
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
