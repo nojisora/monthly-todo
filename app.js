@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const STORE_KEY = 'monthly-todo/v1';
-  const DATA_VERSION = 2; // 2: 「来年も」を既定でオンにした版
+  const DATA_VERSION = 3; // 3: 「来年も実施」を既定でオフ（グレー）にした版
   const UI_KEY = 'monthly-todo/ui';
   const FY_MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3]; // 年度は4月始まり
   const PRI = {
@@ -92,8 +92,8 @@
   const findNextMatch = (t) => state.tasks.find((x) => x !== t && !x.sourceId
     && x.fy === t.fy + 1 && x.month === t.month && x.title === t.title);
 
-  // 「来年も」: オンで来年度の同じ月に項目を入れ、オフで外す。
-  // 来年度に入れた項目も「来年も」オンのまま作り、毎年くり返す。
+  // 「来年も実施」: 既定はオフ（グレー）。オンにすると来年度の同じ月に項目を入れ、オフに戻すと外す。
+  // 来年度に入れた項目はオフの状態で作る（さらに翌年も続けるなら、その年にもう一度タップする）。
   function setCarry(t, on) {
     if (on) {
       t.carry = true;
@@ -104,7 +104,7 @@
         } else {
           const c = newTask({
             fy: t.fy + 1, month: t.month, title: t.title, memo: t.memo,
-            priority: t.priority, sourceId: t.id, fromPrev: true, carry: true,
+            priority: t.priority, sourceId: t.id, fromPrev: true, carry: false,
           });
           state.tasks.push(c);
           t.carryId = c.id;
@@ -139,20 +139,11 @@
     }
     return changed;
   }
-  // 来年度に同じ項目がすでにあるものを「来年も」でつなげる
-  function linkMatches() {
-    for (const t of state.tasks) {
-      if (t.carry || byId(t.carryId)) continue;
-      const match = findNextMatch(t);
-      if (match) { t.carry = true; t.carryId = match.id; match.sourceId = t.id; match.fromPrev = true; }
-    }
-  }
-  // 古い版のデータを新しい版に合わせる（1回だけ）
+  // 古い版のデータを新しい版に合わせる（1回だけ）。
+  // 既定オフの版に合わせて「来年も実施」をすべてグレーに戻す。来年度にある項目は消さずにそのまま残す。
   function migrate() {
     if (state.version >= DATA_VERSION) return false;
-    linkMatches();
-    // 前年度から引き継いだ項目は毎年くり返すものなので「来年も」をオンにする
-    for (const t of state.tasks) if (t.fromPrev && !t.carry) t.carry = true;
+    for (const t of state.tasks) { t.carry = false; t.carryId = null; t.sourceId = null; }
     state.version = DATA_VERSION;
     return true;
   }
@@ -371,7 +362,7 @@
     el.fMonth.innerHTML = FY_MONTHS.map((m) => `<option value="${m}">${calYear(fy, m)}年${m}月</option>`).join('');
     el.fMonth.value = String(task ? task.month : ui.month);
     el.fMonth.disabled = false;
-    el.fCarry.checked = task ? task.carry : true; // 新しい項目は「来年も実施」オンが既定
+    el.fCarry.checked = task ? task.carry : false; // 新しい項目は「来年も実施」オフ（グレー）が既定
     el.carryHint.textContent = `${fy + 1}年度の同じ月にも追加します`;
     el.fAll.checked = false;
     el.rowAll.hidden = !!task;
@@ -557,8 +548,6 @@
         exists.add(`${t.fy + 1}-${t.month}-${t.title}`);
       }
     }
-    linkMatches();
-    ensureCopies();
     return { added, skipped };
   }
 
